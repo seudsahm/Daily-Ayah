@@ -1,98 +1,235 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+// 👑 Today's Ayah Screen - Royal Islamic Design
+import AyahCard from '@/components/AyahComponents/AyahCard';
+import FloatingButton from '@/components/AyahComponents/FloatingButton';
+import { Colors, FONTS, GRADIENTS, SPACING } from '@/constants/theme';
+import dailyAyahManager from '@/services/dailyAyahManager';
+import storageService from '@/services/storageService';
+import { DailyAyah, FavoriteAyah } from '@/types/quran';
+import { shareAyah } from '@/utils/shareUtils';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  StatusBar as RNStatusBar,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View
+} from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function TodaysAyahScreen() {
+  const colorScheme = useColorScheme();
+  const colors = Colors[colorScheme ?? 'light'];
 
-export default function HomeScreen() {
+  const [ayah, setAyah] = useState<DailyAyah | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isFavorite, setIsFavorite] = useState(false);
+
+  useEffect(() => {
+    loadTodaysAyah();
+  }, []);
+
+  const loadTodaysAyah = async () => {
+    try {
+      setLoading(true);
+      const todaysAyah = await dailyAyahManager.getTodaysAyah();
+      setAyah(todaysAyah);
+
+      const inFavorites = await storageService.isInFavorites(
+        todaysAyah.surahId,
+        todaysAyah.verseId
+      );
+      setIsFavorite(inFavorites);
+    } catch (error) {
+      console.error('Error loading ayah:', error);
+      Alert.alert('Error', 'Failed to load today\'s ayah.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    try {
+      setLoading(true);
+      const newAyah = await dailyAyahManager.forceRefresh();
+      setAyah(newAyah);
+      setIsFavorite(false);
+    } catch (error) {
+      console.error('Error refreshing ayah:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleShare = async () => {
+    if (!ayah) return;
+    await shareAyah(ayah);
+  };
+
+  const handleFavorite = async () => {
+    if (!ayah) return;
+
+    try {
+      if (isFavorite) {
+        const favorites = await storageService.getFavorites();
+        const favorite = favorites.find(
+          (f) => f.surahId === ayah.surahId && f.verseId === ayah.verseId
+        );
+        if (favorite) {
+          await storageService.removeFromFavorites(favorite.id);
+          setIsFavorite(false);
+        }
+      } else {
+        const favorite: FavoriteAyah = {
+          id: `${ayah.surahId}-${ayah.verseId}-${Date.now()}`,
+          surahId: ayah.surahId,
+          verseId: ayah.verseId,
+          arabic: ayah.arabic,
+          translation: ayah.translation,
+          surahName: ayah.surahName,
+          surahTransliteration: ayah.surahTransliteration,
+          addedAt: new Date().toISOString(),
+        };
+        await storageService.addToFavorites(favorite);
+        setIsFavorite(true);
+      }
+    } catch (error) {
+      console.error('Error toggling favorite:', error);
+    }
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.container}>
+      <StatusBar style="light" />
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {/* Full Screen Royal Gradient Background */}
+      <LinearGradient
+        colors={GRADIENTS.royalBackground as any}
+        style={styles.background}
+      >
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Majestic Header */}
+          <View style={styles.header}>
+            <Text style={[styles.dateText, { color: colors.secondary }]}>
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            </Text>
+            <Text style={[styles.titleText, { color: '#FFFFFF' }]}>
+              Daily Guidance
+            </Text>
+            <View style={[styles.headerLine, { backgroundColor: colors.secondary }]} />
+          </View>
+
+          {/* Content */}
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={colors.secondary} />
+            </View>
+          ) : ayah ? (
+            <View style={styles.cardContainer}>
+              <AyahCard
+                arabic={ayah.arabic}
+                translation={ayah.translation}
+                surahName={ayah.surahName}
+                surahTransliteration={ayah.surahTransliteration}
+                verseNumber={ayah.verseId}
+              />
+            </View>
+          ) : null}
+
+          {/* Royal Bottom Actions - Moved inside ScrollView */}
+          {!loading && ayah && (
+            <View style={styles.actionBar}>
+              <FloatingButton
+                icon={isFavorite ? "heart" : "heart-outline"}
+                onPress={handleFavorite}
+                variant={isFavorite ? "gold" : "secondary"}
+                size="medium"
+              />
+
+              <FloatingButton
+                icon="share-social"
+                onPress={handleShare}
+                variant="gold" // Main action is Gold
+                size="large"
+              />
+
+              <FloatingButton
+                icon="refresh"
+                onPress={handleRefresh}
+                variant="secondary"
+                size="medium"
+              />
+            </View>
+          )}
+        </ScrollView>
+      </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: {
+    flex: 1,
+  },
+  background: {
+    flex: 1,
+    paddingTop: RNStatusBar.currentHeight || 0,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 120, // Increased padding for Tab Bar
+    flexGrow: 1,
+  },
+  header: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.xl,
+    paddingBottom: SPACING.lg,
     alignItems: 'center',
-    gap: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  dateText: {
+    ...FONTS.label.medium,
+    textTransform: 'uppercase',
+    letterSpacing: 2,
+    marginBottom: SPACING.xs,
+    opacity: 0.9,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  titleText: {
+    ...FONTS.display.medium,
+    textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+  headerLine: {
+    width: 60,
+    height: 3,
+    borderRadius: 2,
+    marginTop: SPACING.sm,
+    opacity: 0.8,
+  },
+  loadingContainer: {
+    height: 300,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardContainer: {
+    paddingTop: SPACING.md,
+  },
+  actionBar: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: SPACING.xl,
+    marginTop: SPACING.xl,
+    marginBottom: SPACING.lg,
   },
 });
